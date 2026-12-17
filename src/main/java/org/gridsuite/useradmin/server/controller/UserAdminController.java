@@ -112,6 +112,17 @@ public class UserAdminController {
         return ResponseEntity.ok().build();
     }
 
+    @RequestMapping(value = "/users/{sub}/isAdmin", method = RequestMethod.HEAD)
+    @Operation(summary = "Check if the user is an admin", description = "The user can only check his own rights")
+    @ApiResponse(responseCode = "200", description = "The user is an admin")
+    @ApiResponse(responseCode = "403", description = "The user is not an admin or is not the current user")
+    @PreAuthorize("true")
+    public ResponseEntity<Void> checkUserIsAdmin(@PathVariable("sub") String sub,
+                                                 @RequestHeader("userId") String userId) {
+        service.assertUserIsAdmin(sub, userId);
+        return ResponseEntity.ok().build();
+    }
+
     @GetMapping(value = "/users/{sub}/profile")
     @Operation(summary = "Get the user's profile")
     @ApiResponse(responseCode = "200", description = "The user profile")

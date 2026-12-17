@@ -271,6 +271,29 @@ class UserAdminTest {
     }
 
     @Test
+    void testCheckCurrentUserIsAdmin() throws Exception {
+        mockMvc.perform(head("/" + UserAdminApi.API_VERSION + "/users/{sub}/isAdmin", ADMIN_USER)
+                        .header("userId", ADMIN_USER)
+                        .header(ROLES_HEADER, USER_ADMIN_ROLE))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(head("/" + UserAdminApi.API_VERSION + "/users/{sub}/isAdmin", NOT_ADMIN)
+                        .header("userId", NOT_ADMIN)
+                        .header(ROLES_HEADER, "USER"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(head("/" + UserAdminApi.API_VERSION + "/users/{sub}/isAdmin", NOT_ADMIN)
+                        .header("userId", NOT_ADMIN))
+                .andExpect(status().isForbidden());
+
+        // an admin can not check the rights of another user
+        mockMvc.perform(head("/" + UserAdminApi.API_VERSION + "/users/{sub}/isAdmin", NOT_ADMIN)
+                        .header("userId", ADMIN_USER)
+                        .header(ROLES_HEADER, USER_ADMIN_ROLE))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void testGetUserProfileNotFound() throws Exception {
         UserProfile profile = getUserProfile("BadUser", HttpStatus.OK);
         assertNotNull(profile);
