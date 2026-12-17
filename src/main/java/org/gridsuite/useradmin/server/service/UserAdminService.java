@@ -152,6 +152,13 @@ public class UserAdminService {
                 .map(this::enrichWithIdentity);
     }
 
+    public void assertUserIsAdmin(String sub, String userId) {
+        if (!sub.equals(userId)) {
+            throw UserAdminException.forbidden();
+        }
+        adminRightService.assertIsAdmin();
+    }
+
     @Transactional(readOnly = true)
     public UserProfile getUserProfile(String sub) {
         return userProfileService.doGetUserProfile(sub);
