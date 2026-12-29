@@ -125,6 +125,7 @@ class UserGroupControllerTest {
     private UserInfos getUserInfos(String userName) throws Exception {
         return objectMapper.readValue(
             mockMvc.perform(get(API_BASE_PATH + "/users/" + userName + "/detail")
+                    .header("userId", userName)
                     .contentType(APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(),
@@ -134,6 +135,7 @@ class UserGroupControllerTest {
     private List<UserGroup> getUserGroups(String userName) throws Exception {
         return objectMapper.readValue(
             mockMvc.perform(get(API_BASE_PATH + "/users/" + userName + "/groups")
+                    .header("userId", userName)
                     .contentType(APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(),

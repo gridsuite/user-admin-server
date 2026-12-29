@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.gridsuite.useradmin.server.UserAdminApi;
 import org.gridsuite.useradmin.server.dto.*;
+import org.gridsuite.useradmin.server.service.AdminRightService;
 import org.gridsuite.useradmin.server.service.UserQuotaService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -28,16 +29,20 @@ import java.util.UUID;
 @ApiResponse(responseCode = "403", description = "The current user does not have right to ask these data")
 public class UserQuotaController {
     private final UserQuotaService userQuotaService;
+    private final AdminRightService adminRightService;
 
-    public UserQuotaController(UserQuotaService userQuotaService) {
+    public UserQuotaController(UserQuotaService userQuotaService, AdminRightService adminRightService) {
         this.userQuotaService = userQuotaService;
+        this.adminRightService = adminRightService;
     }
 
     @GetMapping(value = "/users/{sub}/quota/state")
     @Operation(summary = "Get the user's current quota state : usage and max")
     @ApiResponse(responseCode = "200", description = "The user current quota state")
     @PreAuthorize("true")
-    public ResponseEntity<Map<QuotaType, QuotaState>> getUserCurrentQuotaState(@PathVariable("sub") String sub) {
+    public ResponseEntity<Map<QuotaType, QuotaState>> getUserCurrentQuotaState(@PathVariable("sub") String sub,
+                                                                               @RequestHeader("userId") String userId) {
+        adminRightService.assertIsSelfOrAdmin(sub, userId);
         Map<QuotaType, QuotaState> userCurrentQuotaStat = userQuotaService.getUserCurrentQuotaState(sub);
         return ResponseEntity.ok().body(userCurrentQuotaStat);
     }
@@ -57,7 +62,9 @@ public class UserQuotaController {
     @ApiResponse(responseCode = "400", description = "The user's quota for this operation type is already exhausted")
     @PreAuthorize("true")
     public ResponseEntity<UUID> consumeUserOperation(@PathVariable("sub") String sub,
-                                                     @PathVariable("operation") QuotaType operation) {
+                                                     @PathVariable("operation") QuotaType operation,
+                                                     @RequestHeader("userId") String userId) {
+        adminRightService.assertIsSelfOrAdmin(sub, userId);
         UUID quotaId = userQuotaService.consumeUserOperation(sub, operation);
         return ResponseEntity.ok().body(quotaId);
     }
@@ -67,7 +74,9 @@ public class UserQuotaController {
     @ApiResponse(responseCode = "200", description = "The quota has been released")
     @PreAuthorize("true")
     public ResponseEntity<Void> releaseUserOperation(@PathVariable("sub") String sub,
-                                                      @PathVariable("quotaId") UUID quotaId) {
+                                                      @PathVariable("quotaId") UUID quotaId,
+                                                      @RequestHeader("userId") String userId) {
+        adminRightService.assertIsSelfOrAdmin(sub, userId);
         userQuotaService.releaseUserOperation(sub, quotaId);
         return ResponseEntity.ok().build();
     }

@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.gridsuite.useradmin.server.UserAdminApi;
 import org.gridsuite.useradmin.server.dto.UserInfos;
+import org.gridsuite.useradmin.server.service.AdminRightService;
 import org.gridsuite.useradmin.server.service.UserInfosService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,16 +27,20 @@ import org.springframework.web.bind.annotation.*;
 public class UserInfoController {
 
     private final UserInfosService userInfosService;
+    private final AdminRightService adminRightService;
 
-    public UserInfoController(UserInfosService userInfosService) {
+    public UserInfoController(UserInfosService userInfosService, AdminRightService adminRightService) {
         this.userInfosService = userInfosService;
+        this.adminRightService = adminRightService;
     }
 
     @GetMapping(value = "/{sub}/detail", produces = "application/json")
     @Operation(summary = "get detailed user information")
     @ApiResponse(responseCode = "200", description = "The user exist")
     @PreAuthorize("true")
-    public ResponseEntity<UserInfos> getUserDetail(@PathVariable("sub") String sub) {
+    public ResponseEntity<UserInfos> getUserDetail(@PathVariable("sub") String sub,
+                                                   @RequestHeader("userId") String userId) {
+        adminRightService.assertIsSelfOrAdmin(sub, userId);
         return ResponseEntity.ok(userInfosService.getUserInfo(sub));
     }
 }

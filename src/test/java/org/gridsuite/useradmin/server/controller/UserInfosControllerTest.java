@@ -81,7 +81,8 @@ class UserInfosControllerTest {
         when(directoryService.getCasesCount(USER_A)).thenReturn(5);
 
         UserInfos userInfos = objectMapper.readValue(
-                mockMvc.perform(head(API_BASE_PATH + "/users/{sub}/detail", USER_A))
+                mockMvc.perform(head(API_BASE_PATH + "/users/{sub}/detail", USER_A)
+                        .header("userId", USER_A))
                         .andExpect(status().isOk())
                         .andReturn().getResponse().getContentAsString(), UserInfos.class);
         assertNotNull(userInfos);

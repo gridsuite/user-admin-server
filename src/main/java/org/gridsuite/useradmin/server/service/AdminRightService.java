@@ -34,4 +34,13 @@ public class AdminRightService {
             throw UserAdminException.forbidden();
         }
     }
+
+    /**
+     * Allows access to a resource owned by {@code sub} only to that user or to an admin.
+     */
+    public void assertIsSelfOrAdmin(String sub, String userId) throws UserAdminException {
+        if (!Objects.equals(sub, userId)) {
+            assertIsAdmin();
+        }
+    }
 }
