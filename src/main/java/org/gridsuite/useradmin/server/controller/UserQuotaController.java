@@ -64,7 +64,7 @@ public class UserQuotaController {
     public ResponseEntity<UUID> consumeUserOperation(@PathVariable("sub") String sub,
                                                      @PathVariable("operation") QuotaType operation,
                                                      @RequestHeader("userId") String userId) {
-        adminRightService.assertIsSelfOrAdmin(sub, userId);
+        adminRightService.assertIsSelf(sub, userId);
         UUID quotaId = userQuotaService.consumeUserOperation(sub, operation);
         return ResponseEntity.ok().body(quotaId);
     }
@@ -76,7 +76,7 @@ public class UserQuotaController {
     public ResponseEntity<Void> releaseUserOperation(@PathVariable("sub") String sub,
                                                       @PathVariable("quotaId") UUID quotaId,
                                                       @RequestHeader("userId") String userId) {
-        adminRightService.assertIsSelfOrAdmin(sub, userId);
+        adminRightService.assertIsSelf(sub, userId);
         userQuotaService.releaseUserOperation(sub, quotaId);
         return ResponseEntity.ok().build();
     }

@@ -36,6 +36,15 @@ public class AdminRightService {
     }
 
     /**
+     * Allows access to a resource owned by {@code sub} only to that user itself, even admins are refused.
+     */
+    public void assertIsSelf(String sub, String userId) throws UserAdminException {
+        if (!Objects.equals(sub, userId)) {
+            throw UserAdminException.forbidden();
+        }
+    }
+
+    /**
      * Allows access to a resource owned by {@code sub} only to that user or to an admin.
      */
     public void assertIsSelfOrAdmin(String sub, String userId) throws UserAdminException {

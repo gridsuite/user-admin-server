@@ -114,8 +114,7 @@ class UserQuotaControllerTest {
         assertEquals(10, getCurrentQuota(USER_A).get(BUILD));
 
         mockMvc.perform(post(API_BASE_PATH + "/users/{sub}/quota/{operation}/consume", USER_A, BUILD)
-                        .header("userId", ADMIN_USER)
-                        .header(ROLES_HEADER, USER_ADMIN_ROLE)
+                        .header("userId", USER_A)
                         .contentType(APPLICATION_JSON))
                 .andExpect(status().isTooManyRequests());
     }
@@ -155,8 +154,7 @@ class UserQuotaControllerTest {
 
     private UUID consumeOperation(String sub, QuotaType operation) throws Exception {
         MvcResult result = mockMvc.perform(post(API_BASE_PATH + "/users/{sub}/quota/{operation}/consume", sub, operation)
-                        .header("userId", ADMIN_USER)
-                        .header(ROLES_HEADER, USER_ADMIN_ROLE)
+                        .header("userId", sub)
                         .contentType(APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -165,8 +163,7 @@ class UserQuotaControllerTest {
 
     private void releaseOperation(String sub, UUID quotaId) throws Exception {
         mockMvc.perform(post(API_BASE_PATH + "/users/{sub}/quota/{quotaId}/release", sub, quotaId)
-                        .header("userId", ADMIN_USER)
-                        .header(ROLES_HEADER, USER_ADMIN_ROLE)
+                        .header("userId", sub)
                         .contentType(APPLICATION_JSON))
                 .andExpect(status().isOk());
     }

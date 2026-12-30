@@ -101,10 +101,20 @@ class UserSelfServiceAuthorizationTest {
     }
 
     private static Stream<Supplier<MockHttpServletRequestBuilder>> perUserEndpoints() {
+        return Stream.concat(adminReadableEndpoints(), selfOnlyEndpoints());
+    }
+
+    /** Quota writes: only the user itself, an admin must not consume or release another user's quota. */
+    private static Stream<Supplier<MockHttpServletRequestBuilder>> selfOnlyEndpoints() {
+        return Stream.of(
+                () -> post(API_BASE_PATH + "/users/{sub}/quota/{operation}/consume", VICTIM, "LOAD_FLOW"),
+                () -> post(API_BASE_PATH + "/users/{sub}/quota/{quotaId}/release", VICTIM, UUID.randomUUID())
+        );
+    }
+
+    private static Stream<Supplier<MockHttpServletRequestBuilder>> adminReadableEndpoints() {
         return Stream.of(
                 () -> get(API_BASE_PATH + "/users/{sub}/quota/state", VICTIM),
-                () -> post(API_BASE_PATH + "/users/{sub}/quota/{operation}/consume", VICTIM, "LOAD_FLOW"),
-                () -> post(API_BASE_PATH + "/users/{sub}/quota/{quotaId}/release", VICTIM, UUID.randomUUID()),
                 () -> get(API_BASE_PATH + "/users/{sub}/detail", VICTIM),
                 () -> get(API_BASE_PATH + "/users/{sub}/profile", VICTIM),
                 () -> get(API_BASE_PATH + "/users/{sub}/groups", VICTIM)
@@ -133,7 +143,14 @@ class UserSelfServiceAuthorizationTest {
     }
 
     @ParameterizedTest
-    @MethodSource("perUserEndpoints")
+    @MethodSource("selfOnlyEndpoints")
+    void forbiddenForAdminOnAnotherUser(Supplier<MockHttpServletRequestBuilder> request) throws Exception {
+        mockMvc.perform(request.get().header("userId", ADMIN).header(ROLES_HEADER, USER_ADMIN_ROLE))
+                .andExpect(status().isForbidden());
+    }
+
+    @ParameterizedTest
+    @MethodSource("adminReadableEndpoints")
     void allowedForAdmin(Supplier<MockHttpServletRequestBuilder> request) throws Exception {
         mockMvc.perform(request.get().header("userId", ADMIN).header(ROLES_HEADER, USER_ADMIN_ROLE))
                 .andExpect(status().isOk());
