@@ -21,22 +21,19 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
-import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.gridsuite.useradmin.server.Utils.ROLES_HEADER;
@@ -46,12 +43,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Per-user endpoints {@code /users/{sub}/...} may only be used by the user {@code sub} itself or by an admin.
+ * Per-user endpoints {@code /users/{sub}/...} may only be used by the user {@code sub} itself (or an admin when allowed).
+ * Every discovered {@code {sub}} mapping must either be exercised by {@link #CASES} or be explicitly exempted.
  */
 @AutoConfigureMockMvc
 @SpringBootTest
@@ -62,14 +60,44 @@ class UserSelfServiceAuthorizationTest {
     private static final String ATTACKER = "attackerUser";
     private static final String ADMIN = "adminUser";
 
+    record EndpointCase(HttpMethod method, String path, boolean selfAllowed, boolean adminAllowed, Object... extraUriVars) {
+        String key() {
+            return method.name() + " " + API_BASE_PATH + path;
+        }
+
+        MockHttpServletRequestBuilder build() {
+            Object[] vars = Stream.concat(Stream.of(VICTIM), Stream.of(extraUriVars)).toArray();
+            return request(method, API_BASE_PATH + path, vars);
+        }
+
+        @Override
+        public String toString() {
+            return key();
+        }
+    }
+
+    private static final List<EndpointCase> CASES = List.of(
+            new EndpointCase(HttpMethod.GET, "/users/{sub}/quota/state", true, true),
+            new EndpointCase(HttpMethod.POST, "/users/{sub}/quota/{operation}/consume", true, false, "LOAD_FLOW"),
+            new EndpointCase(HttpMethod.POST, "/users/{sub}/quota/{quotaId}/release", true, false, UUID.randomUUID()),
+            new EndpointCase(HttpMethod.GET, "/users/{sub}/detail", true, true),
+            new EndpointCase(HttpMethod.GET, "/users/{sub}/profile", true, true),
+            new EndpointCase(HttpMethod.GET, "/users/{sub}/groups", true, true),
+            // only answers 200 for an admin checking himself, the victim is not admin
+            new EndpointCase(HttpMethod.HEAD, "/users/{sub}/isAdmin", false, false)
+    );
+
     /**
-     * {@code /users/{sub}/...} endpoints that do not take the caller {@code userId} header because they are
-     * restricted to admins in the service layer (or called by the gateway before the user is identified).
-     * Any new {@code {sub}} endpoint must either check the caller or be explicitly reviewed and added here.
+     * {@code {sub}} mappings not identified by the caller header, reviewed one by one:
+     * admin-only in the service layer, or called by the gateway before the user is identified.
      */
-    private static final Set<String> REVIEWED_ENDPOINTS_WITHOUT_CALLER_CHECK = Set.of(
-            "getUser", "createUser", "deleteUser", "updateUser",
-            "recordConnectionAttempt", "resetUserCurrentQuotaUsage"
+    private static final Set<String> EXEMPT = Set.of(
+            "GET " + API_BASE_PATH + "/users/{sub}",
+            "POST " + API_BASE_PATH + "/users/{sub}",
+            "PUT " + API_BASE_PATH + "/users/{sub}",
+            "DELETE " + API_BASE_PATH + "/users/{sub}",
+            "POST " + API_BASE_PATH + "/users/{sub}/quota/reset",
+            "HEAD " + API_BASE_PATH + "/users/{sub}/record-connection"
     );
 
     @Autowired
@@ -100,60 +128,55 @@ class UserSelfServiceAuthorizationTest {
         userInfosRepository.deleteAll();
     }
 
-    private static Stream<Supplier<MockHttpServletRequestBuilder>> perUserEndpoints() {
-        return Stream.concat(adminReadableEndpoints(), selfOnlyEndpoints());
+    static Stream<EndpointCase> cases() {
+        return CASES.stream();
     }
 
-    /** Quota writes: only the user itself, an admin must not consume or release another user's quota. */
-    private static Stream<Supplier<MockHttpServletRequestBuilder>> selfOnlyEndpoints() {
-        return Stream.of(
-                () -> post(API_BASE_PATH + "/users/{sub}/quota/{operation}/consume", VICTIM, "LOAD_FLOW"),
-                () -> post(API_BASE_PATH + "/users/{sub}/quota/{quotaId}/release", VICTIM, UUID.randomUUID())
-        );
+    static Stream<EndpointCase> selfAllowedCases() {
+        return CASES.stream().filter(EndpointCase::selfAllowed);
     }
 
-    private static Stream<Supplier<MockHttpServletRequestBuilder>> adminReadableEndpoints() {
-        return Stream.of(
-                () -> get(API_BASE_PATH + "/users/{sub}/quota/state", VICTIM),
-                () -> get(API_BASE_PATH + "/users/{sub}/detail", VICTIM),
-                () -> get(API_BASE_PATH + "/users/{sub}/profile", VICTIM),
-                () -> get(API_BASE_PATH + "/users/{sub}/groups", VICTIM)
-        );
+    static Stream<EndpointCase> adminAllowedCases() {
+        return CASES.stream().filter(EndpointCase::adminAllowed);
+    }
+
+    static Stream<EndpointCase> adminForbiddenCases() {
+        return CASES.stream().filter(c -> !c.adminAllowed());
     }
 
     @ParameterizedTest
-    @MethodSource("perUserEndpoints")
-    void forbiddenForAnotherNonAdminUser(Supplier<MockHttpServletRequestBuilder> request) throws Exception {
-        mockMvc.perform(request.get().header("userId", ATTACKER))
+    @MethodSource("cases")
+    void forbiddenForAnotherNonAdminUser(EndpointCase endpoint) throws Exception {
+        mockMvc.perform(endpoint.build().header("userId", ATTACKER))
                 .andExpect(status().isForbidden());
     }
 
     @ParameterizedTest
-    @MethodSource("perUserEndpoints")
-    void badRequestWithoutCallerIdentity(Supplier<MockHttpServletRequestBuilder> request) throws Exception {
-        mockMvc.perform(request.get())
+    @MethodSource("cases")
+    void badRequestWithoutCallerIdentity(EndpointCase endpoint) throws Exception {
+        mockMvc.perform(endpoint.build())
                 .andExpect(status().isBadRequest());
     }
 
     @ParameterizedTest
-    @MethodSource("perUserEndpoints")
-    void allowedForSelf(Supplier<MockHttpServletRequestBuilder> request) throws Exception {
-        mockMvc.perform(request.get().header("userId", VICTIM))
+    @MethodSource("selfAllowedCases")
+    void allowedForSelf(EndpointCase endpoint) throws Exception {
+        mockMvc.perform(endpoint.build().header("userId", VICTIM))
                 .andExpect(status().isOk());
     }
 
     @ParameterizedTest
-    @MethodSource("selfOnlyEndpoints")
-    void forbiddenForAdminOnAnotherUser(Supplier<MockHttpServletRequestBuilder> request) throws Exception {
-        mockMvc.perform(request.get().header("userId", ADMIN).header(ROLES_HEADER, USER_ADMIN_ROLE))
+    @MethodSource("adminAllowedCases")
+    void allowedForAdmin(EndpointCase endpoint) throws Exception {
+        mockMvc.perform(endpoint.build().header("userId", ADMIN).header(ROLES_HEADER, USER_ADMIN_ROLE))
+                .andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @MethodSource("adminForbiddenCases")
+    void forbiddenForAdminOnAnotherUser(EndpointCase endpoint) throws Exception {
+        mockMvc.perform(endpoint.build().header("userId", ADMIN).header(ROLES_HEADER, USER_ADMIN_ROLE))
                 .andExpect(status().isForbidden());
-    }
-
-    @ParameterizedTest
-    @MethodSource("adminReadableEndpoints")
-    void allowedForAdmin(Supplier<MockHttpServletRequestBuilder> request) throws Exception {
-        mockMvc.perform(request.get().header("userId", ADMIN).header(ROLES_HEADER, USER_ADMIN_ROLE))
-                .andExpect(status().isOk());
     }
 
     @Test
@@ -166,25 +189,29 @@ class UserSelfServiceAuthorizationTest {
         assertTrue(userOperationRepository.findBySub(VICTIM).isEmpty());
     }
 
+    /**
+     * Adding a {@code {sub}} endpoint without a behavioral case (attacker gets 403) or a reviewed exemption fails here.
+     */
     @Test
-    void everyPerUserEndpointRequiresCallerIdentity() {
-        List<String> unchecked = new ArrayList<>();
-        for (Map.Entry<RequestMappingInfo, HandlerMethod> entry : handlerMapping.getHandlerMethods().entrySet()) {
-            HandlerMethod handler = entry.getValue();
-            boolean isPerUser = entry.getKey().getPatternValues().stream().anyMatch(p -> p.contains("{sub}"));
-            if (!isPerUser || REVIEWED_ENDPOINTS_WITHOUT_CALLER_CHECK.contains(handler.getMethod().getName())) {
-                continue;
-            }
-            boolean hasRequiredUserIdHeader = Arrays.stream(handler.getMethodParameters())
-                    .map(MethodParameter::getParameterAnnotations)
-                    .flatMap(Arrays::stream)
-                    .filter(RequestHeader.class::isInstance)
-                    .map(RequestHeader.class::cast)
-                    .anyMatch(h -> ("userId".equals(h.value()) || "userId".equals(h.name())) && h.required());
-            if (!hasRequiredUserIdHeader) {
-                unchecked.add(handler.getShortLogMessage());
+    void everyPerUserEndpointIsCoveredByAuthorizationCases() {
+        Set<String> discovered = new TreeSet<>();
+        for (RequestMappingInfo info : handlerMapping.getHandlerMethods().keySet()) {
+            Set<RequestMethod> methods = info.getMethodsCondition().getMethods();
+            for (String pattern : info.getPatternValues()) {
+                if (!pattern.contains("{sub}")) {
+                    continue;
+                }
+                if (methods.isEmpty()) {
+                    discovered.add("ANY " + pattern);
+                } else {
+                    methods.forEach(m -> discovered.add(m.name() + " " + pattern));
+                }
             }
         }
-        assertEquals(List.of(), unchecked, "Per-user endpoints without a required 'userId' caller header");
+        discovered.removeAll(EXEMPT);
+
+        Set<String> covered = CASES.stream().map(EndpointCase::key).collect(Collectors.toCollection(TreeSet::new));
+        assertEquals(covered, discovered,
+                "Every non-exempt {sub} endpoint needs an authorization case, and every case must match a real endpoint");
     }
 }
