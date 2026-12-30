@@ -15,6 +15,7 @@ import org.gridsuite.useradmin.server.dto.UserConnection;
 import org.gridsuite.useradmin.server.dto.UserGroup;
 import org.gridsuite.useradmin.server.dto.UserInfos;
 import org.gridsuite.useradmin.server.dto.UserProfile;
+import org.gridsuite.useradmin.server.service.AdminRightService;
 import org.gridsuite.useradmin.server.service.UserAdminService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -34,9 +35,11 @@ import java.util.List;
 @ApiResponse(responseCode = "403", description = "The current user does not have right to ask these data")
 public class UserAdminController {
     private final UserAdminService service;
+    private final AdminRightService adminRightService;
 
-    public UserAdminController(UserAdminService userService) {
+    public UserAdminController(UserAdminService userService, AdminRightService adminRightService) {
         this.service = userService;
+        this.adminRightService = adminRightService;
     }
 
     @GetMapping(value = "/users", produces = {MediaType.APPLICATION_JSON_VALUE})
@@ -127,7 +130,9 @@ public class UserAdminController {
     @Operation(summary = "Get the user's profile")
     @ApiResponse(responseCode = "200", description = "The user profile")
     @PreAuthorize("true")
-    public ResponseEntity<UserProfile> getUserProfile(@PathVariable("sub") String sub) {
+    public ResponseEntity<UserProfile> getUserProfile(@PathVariable("sub") String sub,
+                                                      @RequestHeader("userId") String userId) {
+        adminRightService.assertIsSelfOrAdmin(sub, userId);
         return ResponseEntity.ok(service.getUserProfile(sub));
     }
 
@@ -135,7 +140,9 @@ public class UserAdminController {
     @Operation(summary = "Get the user's groups")
     @ApiResponse(responseCode = "200", description = "The user groups")
     @PreAuthorize("true")
-    public ResponseEntity<List<UserGroup>> getUserGroups(@PathVariable("sub") String sub) {
+    public ResponseEntity<List<UserGroup>> getUserGroups(@PathVariable("sub") String sub,
+                                                         @RequestHeader("userId") String userId) {
+        adminRightService.assertIsSelfOrAdmin(sub, userId);
         return ResponseEntity.ok(service.getUserGroups(sub));
     }
 

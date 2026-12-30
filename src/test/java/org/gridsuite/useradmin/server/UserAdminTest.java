@@ -482,6 +482,7 @@ class UserAdminTest {
 
     private UserProfile getUserProfile(String userName, HttpStatusCode status) throws Exception {
         String response = mockMvc.perform(get("/" + UserAdminApi.API_VERSION + "/users/" + userName + "/profile")
+                        .header("userId", userName)
                         .contentType(APPLICATION_JSON))
                 .andExpect(status().is(status.value()))
                 .andReturn().getResponse().getContentAsString();
@@ -494,6 +495,7 @@ class UserAdminTest {
 
     private List<UserGroup> getUserGroups(String userName, HttpStatusCode status) throws Exception {
         String response = mockMvc.perform(get("/" + UserAdminApi.API_VERSION + "/users/" + userName + "/groups")
+                        .header("userId", userName)
                         .contentType(APPLICATION_JSON))
                 .andExpect(status().is(status.value()))
                 .andReturn().getResponse().getContentAsString();
